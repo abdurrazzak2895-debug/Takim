@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservation Pre-Payment Check — Local Preview</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 15px/1.5 system-ui, sans-serif;
+      color: #172033;
+      background: #f3f6fb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px 16px 48px; }
+    main { max-width: 1000px; margin: auto; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); letter-spacing: -.03em; }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    p { margin: 8px 0 0; color: #506078; }
+    .eyebrow { color: #235bd6; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .banner { margin: 18px 0; padding: 12px 14px; border: 1px solid #f0cd77; border-radius: 12px; background: #fff8df; color: #614b0c; }
+    .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin: 22px 0; }
+    .step, .panel { border: 1px solid #dfe6f0; border-radius: 14px; background: white; box-shadow: 0 5px 16px #23385a0b; }
+    .step { padding: 13px; min-height: 100px; }
+    .step b { display: block; margin-bottom: 5px; }
+    .step span { color: #64748b; font-size: 13px; }
+    .panel { padding: 20px; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+    input { width: 100%; padding: 10px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+    input:focus { outline: 3px solid #dbeafe; border-color: #3971e8; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 15px 0; }
+    button { padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #172033; font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover { border-color: #3971e8; color: #235bd6; }
+    button.primary { border-color: #235bd6; background: #235bd6; color: white; }
+    .result { margin-top: 16px; padding: 14px; border-radius: 11px; background: #f1f5f9; }
+    .result.allow { border: 1px solid #9ed5b0; background: #effaf2; }
+    .result.block { border: 1px solid #f2b5b5; background: #fff3f3; }
+    .result h3 { margin: 0; }
+    .status { display: inline-block; margin: 7px 0; padding: 3px 8px; border-radius: 99px; background: #e2e8f0; font-size: 12px; font-weight: 800; }
+    pre { max-height: 260px; overflow: auto; margin: 10px 0 0; padding: 12px; border-radius: 8px; background: #101827; color: #dce8f8; font: 12px/1.5 ui-monospace, monospace; }
+    .small { font-size: 12px; }
+    @media (max-width: 540px) { body { padding-inline: 12px; } .panel { padding: 15px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">n8n workflow · local mock</div>
+    <h1>Real Reservation — Pre-Payment Check</h1>
+    <p>Read the real reservation → resolve its numeric session ID → verify Center Name and Available Seats.</p>
+    <div class="banner"><strong>Preview only:</strong> this page simulates the workflow using local sample data. It does not connect to n8n or Qiwa, use credentials, create reservations, or process payments.</div>
+
+    <section class="flow" aria-label="Workflow steps">
+      <div class="step"><b>1 · Webhook</b><span>Receives reservation-created event behind Basic Auth.</span></div>
+      <div class="step"><b>2 · Read reservation</b><span>Selected/opaque session IDs are not treated as numeric IDs.</span></div>
+      <div class="step"><b>3 · Resolve &amp; read</b><span>Get the assigned numeric ID from the reservation, then read that session.</span></div>
+      <div class="step"><b>4 · Match &amp; gate</b><span>Numeric ID, normalized center name, and available seats &gt; 0.</span></div>
+      <div class="step"><b>5 · Decision</b><span>HTTP 200 allows; invalid or unconfirmed checks fail closed.</span></div>
+    </section>
+
+    <section class="panel">
+      <h2>Try a local test case</h2>
+      <div class="buttons" aria-label="Load sample case">
+        <button type="button" data-case="success">Valid · 5 seats</button>
+        <button type="button" data-case="center">Center mismatch</button>
+        <button type="button" data-case="session">Session ID mismatch</button>
+        <button type="button" data-case="zero">No seats</button>
+      </div>
+      <div class="grid">
+        <label>Reservation ID<input id="reservationId" value="R-1001"></label>
+        <label>Expected Center Name<input id="expectedCenter" value="Dhaka Center"></label>
+        <label>Reservation's Assigned Numeric Session ID<input id="reservationSession" inputmode="numeric" value="123456"></label>
+        <label>Qiwa Session Detail Numeric ID<input id="actualSession" inputmode="numeric" value="123456"></label>
+        <label>Qiwa Center Name<input id="actualCenter" value="Dhaka Center"></label>
+        <label>Qiwa Available Seats<input id="seats" inputmode="numeric" value="5"></label>
+      </div>
+      <p class="small">Opaque selected-session IDs are not mistaken for numeric IDs. The live workflow reads the reservation first and uses its assigned numeric session ID for the fresh session check.</p>
+      <div class="buttons">
+        <button type="button" class="primary" id="run">Run local check</button>
+      </div>
+      <div id="result" class="result" aria-live="polite">
+        <h3>Ready</h3>
+        <p>Choose a sample or run the check.</p>
+      </div>
+    </section>
+
+    <p class="small">The exported workflow is <code>real-reservation-pre-payment-check.json</code>. A real payment gate requires the caller to wait for the live webhook response and proceed only when <code>paymentAllowed</code> is true.</p>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const sampleCases = {
+      success: { reservationSession: '123456', actualSession: '123456', actualCenter: 'Dhaka Center', seats: '5' },
+      center: { reservationSession: '123456', actualSession: '123456', actualCenter: 'Chattogram Center', seats: '5' },
+      session: { reservationSession: '123456', actualSession: '123457', actualCenter: 'Dhaka Center', seats: '5' },
+      zero: { reservationSession: '123456', actualSession: '123456', actualCenter: 'Dhaka Center', seats: '0' },
+    };
+    document.querySelectorAll('[data-case]').forEach((button) => {
+      button.addEventListener('click', () => {
+        Object.entries(sampleCases[button.dataset.case]).forEach(([key, value]) => { $(key).value = value; });
+        runCheck();
+      });
+    });
+    $('run').addEventListener('click', runCheck);
+
+    function runCheck() {
+      const reservationId = $('reservationId').value.trim();
+      const expectedCenter = $('expectedCenter').value.trim();
+      const reservationSession = $('reservationSession').value.trim();
+      const actualSession = $('actualSession').value.trim();
+      const actualCenter = $('actualCenter').value.trim();
+      const rawSeats = $('seats').value.trim();
+      const seats = /^\d+$/.test(rawSeats) ? Number(rawSeats) : null;
+      const reasons = [];
+      if (!reservationId || reservationId.length > 128) reasons.push('reservationId is required');
+      if (!expectedCenter || expectedCenter.length > 200) reasons.push('centerName is required');
+      const inputValid = reasons.length === 0;
+      const reservationValid = /^\d{1,20}$/.test(reservationSession);
+      if (inputValid && !reservationValid) reasons.push('Reservation did not resolve to a numeric exam session ID');
+      if (inputValid && reservationValid && !/^\d{1,20}$/.test(actualSession)) reasons.push('Qiwa did not return a numeric session ID');
+      if (inputValid && reservationValid && actualSession !== reservationSession) reasons.push('Qiwa session ID does not match the real reservation');
+      if (inputValid && reservationValid && !actualCenter) reasons.push('Qiwa did not return a center name');
+      const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+      if (inputValid && reservationValid && actualCenter && normalize(actualCenter) !== normalize(expectedCenter)) reasons.push('Center name does not match the reservation');
+      if (inputValid && reservationValid && (seats === null || !Number.isInteger(seats))) reasons.push('Qiwa did not return a valid available-seat count');
+      if (inputValid && reservationValid && seats !== null && seats <= 0) reasons.push('No available seats remain');
+
+      const paymentAllowed = inputValid && reservationValid && reasons.length === 0;
+      const confirmed = reservationValid && /^\d{1,20}$/.test(actualSession) && actualCenter && seats !== null;
+      const responseCode = !inputValid ? 400 : paymentAllowed ? 200 : confirmed ? 409 : 502;
+      const output = {
+        reservationId,
+        numericSessionId: reservationSession || null,
+        confirmedSessionId: actualSession || null,
+        expectedCenterName: expectedCenter,
+        confirmedCenterName: actualCenter || null,
+        availableSeats: seats,
+        checkedAt: new Date().toISOString(),
+        paymentAllowed,
+        reasons,
+      };
+      const box = $('result');
+      box.className = `result ${paymentAllowed ? 'allow' : 'block'}`;
+      box.innerHTML = `<h3>${paymentAllowed ? 'Payment allowed' : 'Payment blocked'}</h3><span class="status">HTTP ${responseCode}</span><p>${paymentAllowed ? 'All requested checks passed.' : reasons.join(' · ')}</p><pre></pre>`;
+      box.querySelector('pre').textContent = JSON.stringify(output, null, 2);
+    }
+  </script>
+</body>
+</html>
