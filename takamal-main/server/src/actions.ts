@@ -11659,6 +11659,7 @@ async function adminLiveSessionEvidence(
     expectedCentreId?: string | null;
     expectedTime?: string;
     forceTemporaryHold?: boolean;
+    selectionFromLiveSearch?: boolean;
     knownCentre?: PaccoCentreInfo;
     onTemporaryHoldCreated?: () => void;
   },
@@ -11714,35 +11715,44 @@ async function adminLiveSessionEvidence(
   if (detail.status === 404 || detailIdConflict || !date || !time ||
       (!centre && !centreId && !args.expectedCentreId)) {
     if (args.categoryId === null) return failed();
-    let listed: Awaited<ReturnType<typeof listAdminLiveSlots>>;
-    try {
-      listed = await listAdminLiveSlots(token, {
-        categoryId: args.categoryId, city: args.city, date: args.date,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Qiwa's dated session list could not be read.";
-      throw new Error(`${message} No temporary seat hold was created; no booking or payment was submitted.`);
+    if (args.selectionFromLiveSearch) {
+      // The opaque session ID came from this candidate's signed,
+      // date-filtered live search result. Qiwa can omit it from the
+      // separate admin listing endpoint, so that endpoint must not
+      // veto a live selection. The temporary assignment below still
+      // has to confirm the requested date and a named centre/time.
+      placeholderListed = true;
+    } else {
+      let listed: Awaited<ReturnType<typeof listAdminLiveSlots>>;
+      try {
+        listed = await listAdminLiveSlots(token, {
+          categoryId: args.categoryId, city: args.city, date: args.date,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Qiwa's dated session list could not be read.";
+        throw new Error(`${message} No temporary seat hold was created; no booking or payment was submitted.`);
+      }
+      const matches = listed.filter(slot => slot.sessionId === args.sessionId);
+      if (matches.length !== 1) return failed(false, "the exact dated session list did not confirm one matching row");
+      const slot = matches[0]!;
+      if (!numericLookup) placeholderListed = true;
+      if ((slot.date && slot.date !== args.date) || (date && slot.date && date !== slot.date) ||
+          (time && slot.time && !sameAdminLiveTime(time, slot.time)) ||
+          (centre && slot.centre && !sameAdminLiveCentre(centre.name, slot.centre.name)) ||
+          (centreId && slot.centreId && centreId !== slot.centreId)) {
+        return failed(false, "the dated session list conflicted with the detail response");
+      }
+      sessionId ??= numericLookup ? args.sessionId
+        : slot.sessionId && /^\d+$/.test(slot.sessionId) ? slot.sessionId : null;
+      centre ??= slot.centre;
+      centreId ??= slot.centreId;
+      if (args.knownCentre && centreId && args.knownCentre.id === centreId) {
+        centre ??= args.knownCentre;
+      }
+      time ??= slot.time;
+      seats ??= slot.seats;
+      date ??= slot.date;
     }
-    const matches = listed.filter(slot => slot.sessionId === args.sessionId);
-    if (matches.length !== 1) return failed(false, "the exact dated session list did not confirm one matching row");
-    const slot = matches[0]!;
-    if (!numericLookup) placeholderListed = true;
-    if ((slot.date && slot.date !== args.date) || (date && slot.date && date !== slot.date) ||
-        (time && slot.time && !sameAdminLiveTime(time, slot.time)) ||
-        (centre && slot.centre && !sameAdminLiveCentre(centre.name, slot.centre.name)) ||
-        (centreId && slot.centreId && centreId !== slot.centreId)) {
-      return failed(false, "the dated session list conflicted with the detail response");
-    }
-    sessionId ??= numericLookup ? args.sessionId
-      : slot.sessionId && /^\d+$/.test(slot.sessionId) ? slot.sessionId : null;
-    centre ??= slot.centre;
-    centreId ??= slot.centreId;
-    if (args.knownCentre && centreId && args.knownCentre.id === centreId) {
-      centre ??= args.knownCentre;
-    }
-    time ??= slot.time;
-    seats ??= slot.seats;
-    date ??= slot.date;
   }
 
   if (args.expectedCentreId && centreId && args.expectedCentreId !== centreId) {
@@ -20972,6 +20982,7 @@ export const Actions = {
             date: args.date,
             countryId: args.countryId ?? selected.countryId ?? 78,
             forceTemporaryHold: true,
+            selectionFromLiveSearch: true,
           });
           if (!evidence.evidence) {
             return {

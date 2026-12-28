@@ -316,10 +316,7 @@ test("live Qiwa load-balancer placeholder resolves on the selected candidate wit
       return Response.json({}, { status: 404 });
     }
     if (url.pathname.endsWith("/exam_sessions")) {
-      return Response.json({ exam_sessions: [{
-        id: "opaque-session-token",
-        exam_date: "2099-12-24",
-      }] });
+      return Response.json({ exam_sessions: [] });
     }
     if (url.pathname.endsWith("/countries/78")) {
       return Response.json({ country: { targeted: true, load_balancer: true } });
