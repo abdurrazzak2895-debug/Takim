@@ -1,38 +1,44 @@
 # Real Reservation — Pre-Payment Check
 
-Import `real-reservation-pre-payment-check.json` into n8n, then create and
-select these credentials on the corresponding nodes:
+Import `real-reservation-pre-payment-check.json` into n8n and activate it.
+Create the **Reservation Webhook Basic Auth** credential on the webhook node.
+The workflow does not need a Qiwa credential: Takim reads Qiwa using the
+credential attached to the selected candidate, then sends n8n only the
+server-verified reservation/session snapshot.
 
-- **Reservation Webhook Basic Auth**: protects the incoming webhook.
-- **Selected Qiwa Candidate Read Only**: HTTP Bearer Auth for the same selected
-  Qiwa candidate/account that created the reservation.
+Configure Takim's server environment:
 
-The workflow accepts a `POST` with this JSON body:
-
-```json
-{
-  "eventType": "real_reservation_created",
-  "reservationId": "reservation-id",
-  "centerName": "Expected Center Name"
-}
+```env
+N8N_PRE_PAYMENT_CHECK_URL=https://n8n.example.com/webhook/real-reservation-pre-payment-check
+N8N_PRE_PAYMENT_CHECK_USERNAME=your-webhook-user
+N8N_PRE_PAYMENT_CHECK_PASSWORD=your-webhook-password
+N8N_PRE_PAYMENT_CHECK_REQUIRED=true
 ```
 
-The session selected in the app may have an opaque/bookable ID, so the caller
-does not pass that value as a numeric ID. The workflow first reads the real
-reservation from Qiwa using `reservationId`, extracts the assigned numeric
-`exam_session_id`, then reads that numeric session. It allows payment only if
-the session ID matches the reservation, the center name matches, and Qiwa
-reports an integer `available_seats` greater than zero. If Qiwa does not
-expose the numeric session on the reservation, the workflow blocks payment
-instead of guessing. Invalid input returns HTTP 400; an unconfirmed
-reservation/session returns HTTP 502; a center/ID mismatch or zero seats
-returns HTTP 409. Execution data saving is disabled.
+With the URL unset and `N8N_PRE_PAYMENT_CHECK_REQUIRED` not set to `true`, the
+existing payment flow is unchanged. Set the required flag to `true` to block
+payment if the URL or credentials are missing or n8n cannot confirm the
+snapshot. When a URL is configured, the check always runs before reusing or
+creating a payment checkout. The URL must use HTTPS; HTTP is accepted only for
+localhost development. Keep credentials in the server environment, never in
+the URL or browser.
 
-Call the webhook only after a real reservation succeeds and before presenting
-or submitting payment. The reservation/payment caller must stop when the
-workflow returns `paymentAllowed: false`; importing this workflow alone does
-not intercept Qiwa's own payment page or change the Takim app. The webhook
-uses Basic Auth and the Qiwa token is stored as an n8n credential, not in this
-export. The selected candidate's Qiwa credential must be authorized to read
-both its reservation and the assigned session. This workflow does not use
-Takim's encrypted credential store or update Takim's local session database.
+Before calling n8n, Takim uses the booking's selected Qiwa candidate to:
+
+1. Read and confirm the exact real reservation.
+2. Resolve its numeric Qiwa session ID and match any saved session mapping.
+3. Fetch the numeric session live from Qiwa; verify its ID, center name,
+   reservation date, and available seat count.
+4. Update the shared session/seat data used by the admin session view, then
+   send the verified snapshot to the webhook. Qiwa tokens and opaque session
+   tokens are never sent to n8n.
+
+n8n independently validates `eventType`, reservation ID, numeric and confirmed
+session IDs, expected and confirmed center names, and a positive integer seat
+count. It responds with `paymentAllowed` and `reasons`. Takim proceeds only
+when the HTTP response is successful and `paymentAllowed` is exactly `true`;
+all mismatches and workflow errors block checkout. This flow is limited to
+Qiwa bookings and does not change the separate T2Hub payment route.
+
+The local `preview.html` demonstrates the decision logic with mock values. It
+does not contact Qiwa/n8n or create a reservation or payment.

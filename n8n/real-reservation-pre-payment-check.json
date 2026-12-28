@@ -9,8 +9,8 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e01",
-      "name": "Reservation Created Webhook",
+      "id": "30f3e7dd-988a-4b78-a3fb-59f9d1e5c012",
+      "name": "Verified Reservation Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
@@ -27,222 +27,14 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const input = $input.first().json.body ?? $input.first().json;\nconst eventType = String(input.eventType ?? '').trim();\nconst reservationId = String(input.reservationId ?? '').trim();\nconst centerName = String(input.centerName ?? '').trim();\nconst issues = [];\nif (eventType !== 'real_reservation_created') issues.push('eventType must be real_reservation_created');\nif (!reservationId || reservationId.length > 128) issues.push('reservationId is required');\nif (!centerName || centerName.length > 200) issues.push('centerName is required');\nreturn [{ json: {\n  eventType,\n  reservationId,\n  expectedCenterName: centerName,\n  inputValid: issues.length === 0,\n  issues\n} }];"
+        "jsCode": "const raw = $input.first().json;\nconst input = raw.body ?? raw;\nconst eventType = String(input.eventType ?? '').trim();\nconst reservationId = String(input.reservationId ?? '').trim();\nconst numericSessionId = String(input.numericSessionId ?? '').trim();\nconst confirmedSessionId = String(input.confirmedSessionId ?? '').trim();\nconst expectedCenterName = String(input.expectedCenterName ?? '').trim();\nconst confirmedCenterName = String(input.confirmedCenterName ?? '').trim();\nconst seatsValue = input.availableSeats;\nconst availableSeats = typeof seatsValue === 'number' ? seatsValue\n  : typeof seatsValue === 'string' && /^\\d+$/.test(seatsValue.trim()) ? Number(seatsValue.trim()) : null;\nconst normalize = value => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');\nconst reasons = [];\nif (eventType !== 'pre_payment_session_verified') reasons.push('eventType must be pre_payment_session_verified');\nif (!reservationId || reservationId.length > 128) reasons.push('reservationId is required');\nif (!/^\\d{1,20}$/.test(numericSessionId)) reasons.push('numericSessionId must be numeric');\nif (!/^\\d{1,20}$/.test(confirmedSessionId)) reasons.push('confirmedSessionId must be numeric');\nif (numericSessionId && confirmedSessionId && numericSessionId !== confirmedSessionId) reasons.push('Qiwa session ID does not match the reservation session ID');\nif (!expectedCenterName || expectedCenterName.length > 200) reasons.push('expectedCenterName is required');\nif (!confirmedCenterName || confirmedCenterName.length > 200) reasons.push('confirmedCenterName is required');\nif (expectedCenterName && confirmedCenterName && normalize(expectedCenterName) !== normalize(confirmedCenterName)) reasons.push('Center name does not match the reservation');\nif (availableSeats === null || !Number.isInteger(availableSeats) || availableSeats < 0) reasons.push('availableSeats must be a non-negative integer');\nif (availableSeats !== null && availableSeats <= 0) reasons.push('No available seats remain');\nreturn [{ json: {\n  eventType,\n  reservationId: reservationId || null,\n  numericSessionId: /^\\d{1,20}$/.test(numericSessionId) ? numericSessionId : null,\n  confirmedSessionId: /^\\d{1,20}$/.test(confirmedSessionId) ? confirmedSessionId : null,\n  expectedCenterName: expectedCenterName || null,\n  confirmedCenterName: confirmedCenterName || null,\n  availableSeats,\n  checkedAt: new Date().toISOString(),\n  paymentAllowed: reasons.length === 0,\n  reasons\n} }];"
       },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e02",
-      "name": "Validate Reservation Input",
+      "id": "30f3e7dd-988a-4b78-a3fb-59f9d1e5c013",
+      "name": "Validate Verified Snapshot",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "50a11eba-35c8-4b99-8687-622c54e74aca",
-              "leftValue": "={{ $json.inputValid }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e03",
-      "name": "Input Valid?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        480,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ 'https://svp-international-api.pacc.sa/api/v1/individual_labor_space/exam_reservations/' + encodeURIComponent($json.reservationId) }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "locale",
-              "value": "en"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-tenant-name",
-              "value": "svp-international"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 20000
-        }
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e04",
-      "name": "Read Real Reservation",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        720,
-        -120
-      ],
-      "credentials": {
-        "httpBearerAuth": {
-          "name": "Selected Qiwa Candidate Read Only"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const expected = $('Validate Reservation Input').first().json;\nconst raw = $input.first().json;\nconst reservation = raw.reservation ?? raw.data?.reservation ?? raw.data ?? raw;\nconst session = reservation.exam_session ?? raw.exam_session ?? raw.data?.exam_session ?? {};\nconst returnedReservationId = String(reservation.id ?? reservation.reservation_id ?? reservation.exam_reservation_id ?? raw.id ?? raw.reservation_id ?? raw.exam_reservation_id ?? '').trim();\nconst numericCandidates = [session.id, session.exam_session_id, reservation.exam_session_id, raw.exam_session_id, raw.data?.exam_session_id].map(value => String(value ?? '').trim());\nconst numericSessionId = numericCandidates.find(value => /^\\d{1,20}$/.test(value)) ?? '';\nconst issues = [];\nif (!/^\\d{1,20}$/.test(returnedReservationId)) issues.push('Qiwa did not confirm a numeric reservation ID');\nif (returnedReservationId !== expected.reservationId) issues.push('Qiwa reservation ID does not match the request');\nif (!/^\\d{1,20}$/.test(numericSessionId)) issues.push('Reservation did not resolve to a numeric exam session ID');\nreturn [{ json: {\n  inputValid: true,\n  reservationValid: issues.length === 0,\n  reservationId: expected.reservationId,\n  numericSessionId: /^\\d{1,20}$/.test(numericSessionId) ? numericSessionId : null,\n  expectedCenterName: expected.expectedCenterName,\n  reservationIssues: issues\n} }];"
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e05",
-      "name": "Resolve Numeric Session from Reservation",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        960,
-        -120
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "a9bfe7b2-5d22-4fa9-8d55-70d33600f3c1",
-              "leftValue": "={{ $json.reservationValid }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e06",
-      "name": "Reservation Resolved?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1200,
-        -120
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ 'https://svp-international-api.pacc.sa/api/v1/individual_labor_space/exam_sessions/' + encodeURIComponent($json.numericSessionId) }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "locale",
-              "value": "en"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-tenant-name",
-              "value": "svp-international"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 20000
-        }
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e07",
-      "name": "Read Resolved Session",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1440,
-        -240
-      ],
-      "credentials": {
-        "httpBearerAuth": {
-          "name": "Selected Qiwa Candidate Read Only"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const expected = $('Resolve Numeric Session from Reservation').first().json;\nconst raw = $input.first().json;\nconst session = raw.exam_session ?? raw.data?.exam_session ?? raw.data ?? raw;\nconst numericCandidates = [session.id, session.exam_session_id, raw.exam_session_id].map(value => String(value ?? '').trim());\nconst actualId = numericCandidates.find(value => /^\\d{1,20}$/.test(value)) ?? '';\nconst actualCenterValue = session.test_center?.name ?? session.testCenter?.name ?? session.center?.name ?? '';\nconst actualCenter = typeof actualCenterValue === 'string'\n  ? actualCenterValue.trim()\n  : String(actualCenterValue?.en ?? actualCenterValue?.name ?? '').trim();\nconst seatsValue = session.available_seats ?? session.availableSeats;\nconst seats = typeof seatsValue === 'number' ? seatsValue\n  : typeof seatsValue === 'string' && /^\\d+$/.test(seatsValue.trim()) ? Number(seatsValue.trim()) : null;\nconst normalize = value => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');\nconst reasons = [];\nif (!/^\\d{1,20}$/.test(actualId)) reasons.push('Qiwa did not return a numeric session ID');\nif (actualId !== expected.numericSessionId) reasons.push('Qiwa session ID does not match the real reservation');\nif (!actualCenter) reasons.push('Qiwa did not return a center name');\nif (actualCenter && normalize(actualCenter) !== normalize(expected.expectedCenterName)) reasons.push('Center name does not match the reservation');\nif (seats === null || !Number.isInteger(seats) || seats < 0) reasons.push('Qiwa did not return a valid available-seat count');\nif (seats !== null && seats <= 0) reasons.push('No available seats remain');\nreturn [{ json: {\n  inputValid: true,\n  reservationId: expected.reservationId,\n  numericSessionId: expected.numericSessionId,\n  confirmedSessionId: /^\\d{1,20}$/.test(actualId) ? actualId : null,\n  expectedCenterName: expected.expectedCenterName,\n  confirmedCenterName: actualCenter || null,\n  availableSeats: seats,\n  checkedAt: new Date().toISOString(),\n  paymentAllowed: reasons.length === 0,\n  reasons\n} }];"
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e08",
-      "name": "Check Center ID and Seats",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1680,
-        -240
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const input = $input.first().json;\nreturn [{ json: {\n  inputValid: false,\n  reservationId: input.reservationId,\n  numericSessionId: null,\n  paymentAllowed: false,\n  availableSeats: null,\n  checkedAt: new Date().toISOString(),\n  reasons: input.issues\n} }];"
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e09",
-      "name": "Reject Invalid Request",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        720,
-        120
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const input = $input.first().json;\nreturn [{ json: {\n  inputValid: true,\n  reservationId: input.reservationId,\n  numericSessionId: input.numericSessionId,\n  paymentAllowed: false,\n  availableSeats: null,\n  checkedAt: new Date().toISOString(),\n  reasons: input.reservationIssues\n} }];"
-      },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e10",
-      "name": "Reject Unresolved Reservation",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1440,
+        260,
         0
       ]
     },
@@ -251,134 +43,32 @@
         "respondWith": "json",
         "responseBody": "={{ $json }}",
         "options": {
-          "responseCode": "={{ $json.inputValid === false ? 400 : ($json.paymentAllowed ? 200 : ($json.confirmedSessionId === null || $json.confirmedCenterName === null || $json.availableSeats === null ? 502 : 409)) }}"
+          "responseCode": "={{ $json.paymentAllowed ? 200 : 409 }}"
         }
       },
-      "id": "c0b51179-6c8e-4d55-ae81-cdba73002e11",
+      "id": "30f3e7dd-988a-4b78-a3fb-59f9d1e5c014",
       "name": "Return Payment Decision",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1920,
+        520,
         0
       ]
     }
   ],
   "connections": {
-    "Reservation Created Webhook": {
+    "Verified Reservation Webhook": {
       "main": [
         [
           {
-            "node": "Validate Reservation Input",
+            "node": "Validate Verified Snapshot",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Validate Reservation Input": {
-      "main": [
-        [
-          {
-            "node": "Input Valid?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Input Valid?": {
-      "main": [
-        [
-          {
-            "node": "Read Real Reservation",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Reject Invalid Request",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read Real Reservation": {
-      "main": [
-        [
-          {
-            "node": "Resolve Numeric Session from Reservation",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Resolve Numeric Session from Reservation": {
-      "main": [
-        [
-          {
-            "node": "Reservation Resolved?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Reservation Resolved?": {
-      "main": [
-        [
-          {
-            "node": "Read Resolved Session",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Reject Unresolved Reservation",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read Resolved Session": {
-      "main": [
-        [
-          {
-            "node": "Check Center ID and Seats",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Check Center ID and Seats": {
-      "main": [
-        [
-          {
-            "node": "Return Payment Decision",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Reject Invalid Request": {
-      "main": [
-        [
-          {
-            "node": "Return Payment Decision",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Reject Unresolved Reservation": {
+    "Validate Verified Snapshot": {
       "main": [
         [
           {
@@ -396,7 +86,7 @@
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none"
   },
-  "versionId": "813ea836-7f38-496b-bfc2-d11cec96865e",
+  "versionId": "92b48b18-2c2d-475f-af24-3d5fc99de6f0",
   "meta": {
     "templateCredsSetupCompleted": false
   },

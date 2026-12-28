@@ -47,14 +47,14 @@
   <main>
     <div class="eyebrow">n8n workflow · local mock</div>
     <h1>Real Reservation — Pre-Payment Check</h1>
-    <p>Read the real reservation → resolve its numeric session ID → verify Center Name and Available Seats.</p>
+    <p>Takim reads the real reservation with the selected candidate, refreshes the session and seats, then n8n validates the verified snapshot.</p>
     <div class="banner"><strong>Preview only:</strong> this page simulates the workflow using local sample data. It does not connect to n8n or Qiwa, use credentials, create reservations, or process payments.</div>
 
     <section class="flow" aria-label="Workflow steps">
       <div class="step"><b>1 · Webhook</b><span>Receives reservation-created event behind Basic Auth.</span></div>
-      <div class="step"><b>2 · Read reservation</b><span>Selected/opaque session IDs are not treated as numeric IDs.</span></div>
-      <div class="step"><b>3 · Resolve &amp; read</b><span>Get the assigned numeric ID from the reservation, then read that session.</span></div>
-      <div class="step"><b>4 · Match &amp; gate</b><span>Numeric ID, normalized center name, and available seats &gt; 0.</span></div>
+      <div class="step"><b>2 · Qiwa live check</b><span>Takim confirms the reservation and resolves its numeric session using the selected candidate credential.</span></div>
+      <div class="step"><b>3 · Refresh session</b><span>Takim updates shared center and seat data from the fresh Qiwa session.</span></div>
+      <div class="step"><b>4 · Match &amp; gate</b><span>n8n validates session IDs, center name, and available seats &gt; 0.</span></div>
       <div class="step"><b>5 · Decision</b><span>HTTP 200 allows; invalid or unconfirmed checks fail closed.</span></div>
     </section>
 
@@ -69,12 +69,12 @@
       <div class="grid">
         <label>Reservation ID<input id="reservationId" value="R-1001"></label>
         <label>Expected Center Name<input id="expectedCenter" value="Dhaka Center"></label>
-        <label>Reservation's Assigned Numeric Session ID<input id="reservationSession" inputmode="numeric" value="123456"></label>
-        <label>Qiwa Session Detail Numeric ID<input id="actualSession" inputmode="numeric" value="123456"></label>
-        <label>Qiwa Center Name<input id="actualCenter" value="Dhaka Center"></label>
-        <label>Qiwa Available Seats<input id="seats" inputmode="numeric" value="5"></label>
+        <label>Verified Numeric Session ID<input id="reservationSession" inputmode="numeric" value="123456"></label>
+        <label>Confirmed Session ID<input id="actualSession" inputmode="numeric" value="123456"></label>
+        <label>Confirmed Center Name<input id="actualCenter" value="Dhaka Center"></label>
+        <label>Fresh Available Seats<input id="seats" inputmode="numeric" value="5"></label>
       </div>
-      <p class="small">Opaque selected-session IDs are not mistaken for numeric IDs. The live workflow reads the reservation first and uses its assigned numeric session ID for the fresh session check.</p>
+      <p class="small">This page mocks the snapshot-validation step only. Takim—not n8n—uses the selected candidate's private Qiwa credential for live reads; credentials and opaque tokens are never sent to the webhook.</p>
       <div class="buttons">
         <button type="button" class="primary" id="run">Run local check</button>
       </div>
@@ -112,22 +112,23 @@
       const seats = /^\d+$/.test(rawSeats) ? Number(rawSeats) : null;
       const reasons = [];
       if (!reservationId || reservationId.length > 128) reasons.push('reservationId is required');
-      if (!expectedCenter || expectedCenter.length > 200) reasons.push('centerName is required');
+      if (!expectedCenter || expectedCenter.length > 200) reasons.push('expectedCenterName is required');
       const inputValid = reasons.length === 0;
       const reservationValid = /^\d{1,20}$/.test(reservationSession);
       if (inputValid && !reservationValid) reasons.push('Reservation did not resolve to a numeric exam session ID');
-      if (inputValid && reservationValid && !/^\d{1,20}$/.test(actualSession)) reasons.push('Qiwa did not return a numeric session ID');
-      if (inputValid && reservationValid && actualSession !== reservationSession) reasons.push('Qiwa session ID does not match the real reservation');
-      if (inputValid && reservationValid && !actualCenter) reasons.push('Qiwa did not return a center name');
+      if (inputValid && reservationValid && !/^\d{1,20}$/.test(actualSession)) reasons.push('confirmedSessionId must be numeric');
+      if (inputValid && reservationValid && actualSession !== reservationSession) reasons.push('Qiwa session ID does not match the reservation session ID');
+      if (inputValid && reservationValid && !actualCenter) reasons.push('confirmedCenterName is required');
       const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
       if (inputValid && reservationValid && actualCenter && normalize(actualCenter) !== normalize(expectedCenter)) reasons.push('Center name does not match the reservation');
-      if (inputValid && reservationValid && (seats === null || !Number.isInteger(seats))) reasons.push('Qiwa did not return a valid available-seat count');
+      if (inputValid && reservationValid && (seats === null || !Number.isInteger(seats))) reasons.push('availableSeats must be a non-negative integer');
       if (inputValid && reservationValid && seats !== null && seats <= 0) reasons.push('No available seats remain');
 
       const paymentAllowed = inputValid && reservationValid && reasons.length === 0;
       const confirmed = reservationValid && /^\d{1,20}$/.test(actualSession) && actualCenter && seats !== null;
       const responseCode = !inputValid ? 400 : paymentAllowed ? 200 : confirmed ? 409 : 502;
       const output = {
+        eventType: 'pre_payment_session_verified',
         reservationId,
         numericSessionId: reservationSession || null,
         confirmedSessionId: actualSession || null,

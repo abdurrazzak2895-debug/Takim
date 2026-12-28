@@ -1,0 +1,333 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --font-sans: "Nunito", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  /* Winter tint: icy blue-grey surfaces, navy text/accent unchanged
+     so contrast and the blue-only brand stay exactly as before. */
+  --bg: #e9f1f9;
+  --surface: #ffffff;
+  --surface-soft: #eef5fc;
+  --text: #0a1f45;
+  --dim: #5a6b84;
+  --border: #cbdcee;
+  --accent: #0b2a5b;
+  --accent-soft: #dbeafe;
+  --teal-deep: #0a1f45;
+  --teal-deep-soft: #dce4f2;
+  --green: #12a150;
+  --red: #e5484d;
+  /* Muse-style vertical navbar: dark navy background, white text,
+     soft white active pill, sky-blue accent only. */
+  --nav-bg: #0a1f45;
+  --nav-text: #b8c4d8;
+  --nav-hover: rgba(255, 255, 255, 0.06);
+  --nav-active: rgba(255, 255, 255, 0.10);
+  --nav-accent: #0ea5e9;
+  --sky: #0ea5e9;
+  --sky-deep: #0ea5e9;
+  --sky-soft: #e0f2fe;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-soft);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* Site-wide pill buttons: Back/secondary white, Save/primary navy.
+   Date, centre and session choice cards keep their box design. */
+button,
+[role="button"],
+input[type="button"],
+input[type="submit"] {
+  border-radius: 9999px;
+}
+button.veo-choice-card,
+[role="button"].veo-choice-card {
+  border-radius: 1rem;
+}
+button:disabled,
+[role="button"][aria-disabled="true"],
+input[type="button"]:disabled,
+input[type="submit"]:disabled {
+  cursor: not-allowed;
+}
+button:focus-visible,
+[role="button"]:focus-visible,
+input[type="button"]:focus-visible,
+input[type="submit"]:focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 2px;
+}
+
+/* Collapsible sidebar + content: smooth width change when collapsing. */
+.veo-sidebar,
+.veo-content {
+  transition:
+    width 0.25s ease,
+    padding-left 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .veo-sidebar,
+  .veo-content {
+    transition: none;
+  }
+}
+
+/* Bottom NOTICE bar: navy label, scrolling admin notices.
+   --veo-notice-height / --veo-sidebar-width are set by PanelShell so
+   other fixed bars (price total) sit above it, never overlapping. */
+:root {
+  --veo-notice-height: 0px;
+  --veo-sidebar-width: 0px;
+}
+@keyframes ticker-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.ticker-track {
+  animation: ticker-scroll 20s linear infinite;
+  will-change: transform;
+}
+.veo-notice-bar:hover .ticker-track,
+.veo-notice-bar:focus-within .ticker-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+}
+
+/* Price list total bar: above the NOTICE bar, clear of the sidebar. */
+.veo-price-total-bar {
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(var(--veo-notice-height) + 0.75rem);
+}
+@media (min-width: 640px) {
+  .veo-price-total-bar {
+    left: 1.5rem;
+    right: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .veo-price-total-bar {
+    left: calc(var(--veo-sidebar-width) + 1.5rem);
+  }
+}
+
+/* Smooth popup (passport view etc.): backdrop fade + gentle pop. */
+@keyframes veo-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes veo-modal-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.veo-modal-backdrop { animation: veo-modal-fade 0.18s ease-out; }
+.veo-modal-pop { animation: veo-modal-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .veo-modal-backdrop, .veo-modal-pop { animation: none; }
+}
+
+/* Public agency landing ("/"): anchor sections clear the sticky
+   header; smooth scroll only when motion is welcome. */
+.veo-landing-section {
+  scroll-margin-top: 4.5rem;
+}
+/* The public website carries no falling-snow decoration. Suppress
+   all three global snow layers only while the landing is mounted;
+   dashboard/login winter styling below stays unchanged. */
+html:has(.veo-landing)::before,
+body:has(.veo-landing)::before,
+body:has(.veo-landing)::after {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Winter vibe: premium falling snow + frost + winter tree lights,
+   navy/sky only. Pure CSS, no JS, no images, no blur filters. Three
+   fixed layers of tiled radial-gradient flakes moved with transform
+   only, so animation stays on the compositor and never repaints
+   content. Flakes mix white (visible on navy login/sidebar) with
+   deep sky (visible on the light icy dashboard background) — white
+   alone disappeared on light surfaces. pointer-events:none and
+   z-index 15 keep it decorative only: above page background/cards,
+   below header (20), sidebar/notice (30), drawer/price bar (40)
+   and modals (50). Booking flow untouched. */
+body::before,
+body::after,
+html::before {
+  content: "";
+  position: fixed;
+  left: -24px;
+  right: -24px;
+  bottom: 0;
+  z-index: 15;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+/* Far layer: many small flakes, gentle fall. */
+body::before {
+  top: -240px;
+  opacity: 0.85;
+  background-image:
+    radial-gradient(circle, rgba(2, 132, 199, 0.55) 1.8px, transparent 2.4px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 1.6px, transparent 2.2px),
+    radial-gradient(circle, rgba(14, 165, 233, 0.65) 2px, transparent 2.6px),
+    radial-gradient(circle, rgba(2, 132, 199, 0.45) 1.4px, transparent 2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 2.2px, transparent 2.8px),
+    radial-gradient(circle, rgba(56, 189, 248, 0.7) 1.5px, transparent 2.1px),
+    radial-gradient(circle, rgba(2, 132, 199, 0.5) 1.7px, transparent 2.3px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.85) 1.3px, transparent 1.9px),
+    radial-gradient(circle, rgba(14, 165, 233, 0.55) 1.9px, transparent 2.5px),
+    radial-gradient(circle, rgba(125, 211, 252, 0.8) 1.4px, transparent 2px);
+  background-position:
+    18px 24px, 86px 96px, 148px 44px, 204px 150px, 58px 196px,
+    176px 218px, 112px 168px, 228px 72px, 34px 128px, 196px 12px;
+  background-size: 240px 240px;
+  animation: veo-snow-fall 16s linear infinite;
+}
+/* Near layer: big soft flakes with a sky halo, faster fall = depth. */
+body::after {
+  top: -360px;
+  opacity: 0.95;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 1) 2.6px, rgba(125, 211, 252, 0.45) 4.2px, transparent 5.6px),
+    radial-gradient(circle, rgba(14, 165, 233, 0.75) 2.2px, rgba(56, 189, 248, 0.35) 3.8px, transparent 5px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 3.2px, rgba(186, 230, 253, 0.5) 5px, transparent 6.4px),
+    radial-gradient(circle, rgba(2, 132, 199, 0.6) 2.4px, rgba(14, 165, 233, 0.3) 4px, transparent 5.2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 2px, rgba(125, 211, 252, 0.4) 3.4px, transparent 4.6px),
+    radial-gradient(circle, rgba(56, 189, 248, 0.8) 2.8px, rgba(186, 230, 253, 0.4) 4.6px, transparent 5.8px);
+  background-position:
+    42px 60px, 168px 140px, 292px 84px, 96px 268px, 240px 318px, 320px 220px;
+  background-size: 360px 360px;
+  animation: veo-snow-drift 20s linear infinite;
+}
+/* Sparkle layer: tiny glints drifting slowest, premium shimmer. */
+html::before {
+  top: -480px;
+  opacity: 0.7;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 1) 1.2px, transparent 1.8px),
+    radial-gradient(circle, rgba(125, 211, 252, 0.95) 1.1px, transparent 1.7px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(56, 189, 248, 0.9) 1.2px, transparent 1.8px);
+  background-position: 120px 90px, 340px 260px, 60px 390px, 430px 150px;
+  background-size: 480px 480px;
+  animation: veo-snow-sparkle 34s linear infinite;
+}
+/* Travel exactly one tile height per loop so the pattern seams
+   never show; mid-loop sideways sway reads as winter wind. */
+@keyframes veo-snow-fall {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(26px, 120px, 0); }
+  100% { transform: translate3d(18px, 240px, 0); }
+}
+@keyframes veo-snow-drift {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-34px, 180px, 0); }
+  100% { transform: translate3d(-24px, 360px, 0); }
+}
+@keyframes veo-snow-sparkle {
+  from { transform: translate3d(0, 0, 0); opacity: 0.45; }
+  50% { opacity: 0.85; }
+  to { transform: translate3d(14px, 480px, 0); opacity: 0.45; }
+}
+/* Winter tree lights: soft twinkle, opacity only. */
+.veo-tree-light {
+  animation: veo-tree-twinkle 2.6s ease-in-out infinite;
+}
+@keyframes veo-tree-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+/* Frost: icy sheen on the navy sidebar and the sticky top bar.
+   Gradient only, colours stay inside the navy/sky palette. */
+.veo-sidebar > div {
+  background-image:
+    radial-gradient(120% 42% at 50% -8%, rgba(125, 211, 252, 0.22), transparent 62%),
+    linear-gradient(180deg, #0d2650 0%, #0a1f45 46%, #081a3a 100%);
+}
+.veo-content > header {
+  background-image: linear-gradient(180deg, rgba(240, 249, 255, 0.96), rgba(255, 255, 255, 0.94));
+  border-bottom-color: #bae6fd;
+}
+::selection {
+  background: #bae6fd;
+  color: #0a1f45;
+}
+/* Small screens: fainter snow so dense booking lists stay clean. */
+@media (max-width: 640px) {
+  body::before { opacity: 0.65; }
+  body::after { opacity: 0.7; }
+  html::before { opacity: 0.5; }
+}
+/* Accessibility: no falling motion for reduced-motion users (snow
+   rests as a faint static dusting), no decoration at all under
+   forced colours or in print. */
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after,
+  html::before {
+    animation: none;
+    opacity: 0.3;
+  }
+  .veo-tree-light {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  body::before,
+  body::after,
+  html::before,
+  .veo-winter-tree {
+    display: none;
+  }
+}
+@media print {
+  body::before,
+  body::after,
+  html::before,
+  .veo-winter-tree,
+  .veo-winter-message {
+    display: none;
+  }
+}
