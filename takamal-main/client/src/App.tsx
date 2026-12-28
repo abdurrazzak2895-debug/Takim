@@ -10390,7 +10390,7 @@ type BookingCenter = ApiResponse<
 type ResolvedBookingSession = ApiResponse<
   typeof api,
   "paccoBookingResolveSessions"
->["sessions"][number] & { id: string };
+>["sessions"][number] & { id: string; needsLiveResolve?: boolean };
 
 type ProbeBlock = { blocked: boolean; unknown: boolean } | null;
 
@@ -11145,7 +11145,7 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
         testCenterName: testCenter?.name,
       }),
     enabled:
-      upstreamBookingData && credentialId !== null &&
+      credentialId !== null &&
       categoryId !== null &&
       city !== "" &&
       date !== "",
@@ -11346,14 +11346,15 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
     setOk(null);
   };
 
-  // Qiwa booking starts with saved admin rows. Only the clicked slot becomes live.
-  const rawLiveSessions: ResolvedBookingSession[] = !upstreamBookingData
+  // Show active-candidate Qiwa sessions immediately; saved admin rows remain optional matches.
+  const rawLiveSessions: ResolvedBookingSession[] = resolvedSessions.length > 0
     ? resolvedSessions
-
     : (sessions.data?.sessions ?? []).map((s) => ({
         ...s,
         id: s.selectionRef,
         resolved: Boolean(s.testCenterName && (s.time || s.startAt)),
+        needsLiveResolve: sessions.data?.loadBalancer === true &&
+          !s.testCenterName && !s.time && !s.startAt,
       }));
   // Exact selected date only; stored/collected rows filtered out
   // even if a server response ever mixed them in.
@@ -11405,13 +11406,13 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
     loadedSessions.data?.sessions ?? [], bookingSessions, date, creditContext,
   );
   const sessionStatusText =
-    ((upstreamBookingData ? sessions.isPending : loadedSessions.isPending) || resolvePending) && displaySessions.length === 0
+    ((sessions.isPending || loadedSessions.isPending) || resolvePending) && displaySessions.length === 0
       ? "Loading sessions…"
       : displaySessions.length > 0
-        ? `${displaySessions.length} sessions available.${displaySessions.some((session) => session.kind === "loaded") ? " Selecting a saved placeholder may temporarily hold one seat until Qiwa expires it; live verification does not submit a booking or payment." : ""}`
+        ? `${displaySessions.length} sessions available.${displaySessions.some((session) => session.kind === "loaded" || session.live?.needsLiveResolve) ? " Selecting an unresolved session may temporarily hold one seat until Qiwa expires it; live verification does not submit a booking or payment." : ""}`
         : cleanBookingUiMessage(
-            (upstreamBookingData ? sessions.data?.note ?? sessions.error?.message
-              : loadedSessions.data?.note ?? loadedSessions.error?.message) ??
+            (sessions.data?.note ?? sessions.error?.message ??
+              loadedSessions.data?.note ?? loadedSessions.error?.message) ??
             `Ei date/city te exact live session paoa jay nai (${city} · ${date})`,
           );
   const selectLoadedSession = async (loadedKey: string) => {
@@ -11473,6 +11474,52 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
     setOk(null);
     setSessionId(live.id);
     setTestCenter(live.testCenterName ? { name: live.testCenterName, address: live.testCenterAddress, city: live.testCenterCity } : null);
+  };
+  const resolveLivePlaceholder = async (live: (typeof bookingSessions)[number]) => {
+    if (!live.needsLiveResolve || credentialId === null || occupation === null ||
+        categoryId === null || resolvePending || activeCheck.current) return;
+    activeCheck.current = live.id;
+    setLoadedVerifyKey(live.id);
+    setResolvedSessions([]);
+    setSessionId("");
+    setError(null);
+    setOk(`Active Qiwa candidate diye live session resolve hocche…`);
+    try {
+      const result = await api.paccoBookingResolveSessions({
+        token, credentialId, categoryId, occupationId: occupation.id,
+        city, date, languageCode: language, countryId: cityCountryId,
+        loadedRef: live.id,
+      });
+      if (activeCheck.current !== live.id) return;
+      const resolved = result.sessions.map((session) => ({
+        ...session,
+        id: session.selectionRef,
+      }));
+      const match = resolved.find((session) =>
+        session.resolved && session.testCenterName && (session.time || session.startAt),
+      );
+      if (!match) {
+        setOk(null);
+        setError(result.note ?? "Qiwa theke live session confirm hoy nai. Abar try koro.");
+        return;
+      }
+      setResolvedSessions([match]);
+      setSessionId(match.id);
+      setCreditUnknownConfirmed(false);
+      setTestCenter(match.testCenterName
+        ? { name: match.testCenterName, address: match.testCenterAddress, city: match.testCenterCity }
+        : null);
+      setOk(`Live Qiwa session verified — ${match.testCenterName} · ${match.time ?? match.startAt}.${result.temporaryHoldCreated ? " Qiwa temporary seat hold koreche; automatic expire hobe. Booking/payment hoy nai." : ""}`);
+    } catch (error) {
+      if (activeCheck.current !== live.id) return;
+      setOk(null);
+      setError(error instanceof Error ? error.message : "Qiwa live session resolve hoy nai.");
+    } finally {
+      if (activeCheck.current === live.id) {
+        activeCheck.current = null;
+        setLoadedVerifyKey(null);
+      }
+    }
   };
 
   const revealCentres = useMutation({
@@ -12399,23 +12446,23 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
                       : cleanBookingUiMessage((languages.error as Error | null)?.message) ??
                         "Language select koro"}
                   </p>
-                ) : ((upstreamBookingData ? sessions.isPending : loadedSessions.isPending) || resolvePending) && displaySessions.length === 0 ? (
+                ) : ((sessions.isPending || loadedSessions.isPending) || resolvePending) && displaySessions.length === 0 ? (
                   <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Loading sessions…</p>
                 ) : displaySessions.length > 0 ? (
                   <div className="mt-3">
-                    {displaySessions.some((x) => x.kind === "loaded") && (
+                    {displaySessions.some((x) => x.kind === "loaded" || x.live?.needsLiveResolve) && (
                       <p id={loadedHoldWarningId} className="mb-2 text-sm text-[var(--dim)]">
-                        Selecting a saved placeholder may temporarily hold one seat on the active Qiwa account until Qiwa expires it. Live verification does not submit a booking or payment.
+                        Selecting a session that needs live resolution may temporarily hold one seat on the selected Qiwa candidate until Qiwa expires it. Live verification does not submit a booking or payment.
                       </p>
                     )}
-                    <BookingSessionBoxes sessions={displaySessions.map((x) => ({ id: x.id, resolved: x.resolved, selectable: x.selectable && (!resolvePending || loadedVerifyKey === x.id), holdWarningId: x.kind === "loaded" ? loadedHoldWarningId : undefined, verificationPending: loadedVerifyKey === x.id, creditCentreUnknown: x.creditCentreUnknown, time: x.time, startAt: x.startAt, testCenterName: x.testCenterName, testCenterAddress: x.testCenterAddress, testCenterCity: x.testCenterCity, availableSeats: x.availableSeats, badgeLabel: loadedVerifyKey === x.id ? "Live verify hocche…" : t2hubSessionSource && x.resolved ? "Live centre" : x.badge, metaLabel: x.meta, dateLabel: date }))} selectedId={sessionId} city={city} date={date} onSelect={(id) => { if (resolvePending) return; const x = displaySessions.find((y) => y.id === id); if (!x || !x.selectable) return; if (x.kind === "loaded") { void selectLoadedSession(x.id); return; } const live = x.live; if (!live) return; void selectLiveSession(live); }} />
+                    <BookingSessionBoxes sessions={displaySessions.map((x) => ({ id: x.id, resolved: x.resolved, selectable: x.selectable && (!resolvePending || loadedVerifyKey === x.id), holdWarningId: x.kind === "loaded" || x.live?.needsLiveResolve ? loadedHoldWarningId : undefined, verificationPending: loadedVerifyKey === x.id, creditCentreUnknown: x.creditCentreUnknown, time: x.time, startAt: x.startAt, testCenterName: x.testCenterName, testCenterAddress: x.testCenterAddress, testCenterCity: x.testCenterCity, availableSeats: x.availableSeats, badgeLabel: loadedVerifyKey === x.id ? "Live verify hocche…" : t2hubSessionSource && x.resolved ? "Live centre" : x.badge, metaLabel: x.meta, dateLabel: date }))} selectedId={sessionId} city={city} date={date} onSelect={(id) => { if (resolvePending) return; const x = displaySessions.find((y) => y.id === id); if (!x || !x.selectable) return; if (x.kind === "loaded") { void selectLoadedSession(x.id); return; } const live = x.live; if (!live) return; if (live.needsLiveResolve) { void resolveLivePlaceholder(live); return; } void selectLiveSession(live); }} />
                   </div>
                 ) : (
                   <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3">
                     <p className="text-sm font-bold text-red-700">
                       {cleanBookingUiMessage(
-                        (upstreamBookingData ? sessions.data?.note ?? sessions.error?.message
-                          : loadedSessions.data?.note ?? loadedSessions.error?.message) ??
+                        (sessions.data?.note ?? sessions.error?.message ??
+                          loadedSessions.data?.note ?? loadedSessions.error?.message) ??
 
                         `Ei date/city te exact live session paoa jay nai (${city} · ${date}) — onno date select koro ba Abar try koro.`,
                       )}
@@ -12423,8 +12470,8 @@ function ExamBookingView({ token, onGoToPaymentRequest }: { token: string; onGoT
                     <div className="mt-2">
                       <GhostButton onClick={() => {
 
-                        if (upstreamBookingData) void sessions.refetch();
-                        else void loadedSessions.refetch();
+                        void sessions.refetch();
+                        void loadedSessions.refetch();
 
                       }}>
                         Abar try koro

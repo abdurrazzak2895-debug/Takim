@@ -51,11 +51,12 @@ describe("live Exam Booking sessions only", () => {
   test("resolved live centre/time selects; unresolved does not", () => {
     expect(liveExamSessionSelectable(live, false)).toBe(true);
     expect(liveExamSessionSelectable(unresolved, false)).toBe(false);
+    expect(liveExamSessionSelectable({ ...unresolved, needsLiveResolve: true }, false)).toBe(true);
     expect(liveExamSessionSelectable(creditUnknown, false)).toBe(false);
     expect(liveExamSessionSelectable(creditUnknown, true)).toBe(true);
   });
 
-  test("wiring: date+language loaded+live resolver, Reserve preview for all", () => {
+  test("wiring: live Qiwa session search and resolver run without admin-loaded rows", () => {
     const app = readFileSync(
       new URL("../../client/src/App.tsx", import.meta.url),
       "utf8",
@@ -65,8 +66,12 @@ describe("live Exam Booking sessions only", () => {
       app.indexOf("export function formatFinderDate"),
     );
     expect(exam).toContain("api.paccoBookingDates");
+    expect(exam).toContain("api.paccoBookingSessions");
     expect(exam).toContain(".paccoBookingResolveSessions({");
     expect(exam).toContain("languageCode: language");
+    expect(exam).toContain("needsLiveResolve");
+    expect(exam).toContain("resolveLivePlaceholder");
+    expect(exam).toContain("credentialId !== null &&");
     expect(exam).toContain("dates={bookingDates}");
     expect(exam).toContain("displaySessions.map");
     expect(exam).toContain("api.loadedExamSessions");

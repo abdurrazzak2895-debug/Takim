@@ -62,6 +62,11 @@ bun run start   # listens on $PORT, default 3000; GET /health returns {"ok":true
 
 ## How it works
 
+- Exam Booking searches the selected active Qiwa candidate live after
+  occupation, city, date and language are selected; an Admin Session Load CSV
+  is optional, not required. For Qiwa load-balancer placeholders, selecting a
+  live result can create a temporary seat hold to confirm its assigned
+  centre/time; the hold expires automatically and does not book or pay.
 - `server/index.ts` — Bun server: serves `client/dist`, dispatches
   `POST /api/actions` (`{action, args}`) to the action registry.
 - `server/src/actions.ts` — all 51 actions: auth (salted SHA-256 passwords,

@@ -270,6 +270,7 @@ export interface LiveExamSessionLike extends CreditSessionLike {
   id: string;
   collectedOnly?: boolean;
   needsLiveVerify?: boolean;
+  needsLiveResolve?: boolean;
   date?: string | null;
   time: string | null;
   startAt?: string | null;
@@ -306,6 +307,7 @@ export function liveExamSessionSelectable(
 ): boolean {
   if (isStoredCollectedSession(session)) return false;
   if (session.availableSeats === 0) return false;
+  if (session.needsLiveResolve) return true;
   if (creditContext && isCreditCentreUnknown(session)) return true;
   return Boolean(
     session.resolved &&

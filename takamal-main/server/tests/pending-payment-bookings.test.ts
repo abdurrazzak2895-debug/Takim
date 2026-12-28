@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Actions } from "../src/actions";
+import { issueSelectionRef } from "../src/browser-response";
 import * as schema from "../src/schema";
 
 const read = (rel: string) =>
@@ -300,6 +301,79 @@ test("required n8n configuration missing blocks before Qiwa or payment calls", a
   } finally {
     globalThis.fetch = originalFetch;
     restoreEnv();
+    sqlite.close();
+  }
+});
+
+test("live Qiwa load-balancer placeholder resolves on the selected candidate without an admin row", async () => {
+  const { sqlite, ctx, db } = prePaymentFixture();
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
+    if (url.pathname.endsWith("/exam_sessions/opaque-session-token")) {
+      return Response.json({}, { status: 404 });
+    }
+    if (url.pathname.endsWith("/exam_sessions")) {
+      return Response.json({ exam_sessions: [{
+        id: "opaque-session-token",
+        exam_date: "2099-12-24",
+      }] });
+    }
+    if (url.pathname.endsWith("/countries/78")) {
+      return Response.json({ country: { targeted: true, load_balancer: true } });
+    }
+    if (url.pathname.endsWith("/temporary_seats")) {
+      return Response.json({ temporary_seat: {
+        exam_session_id: 12345,
+        exam_session: {
+          id: 12345,
+          token: "opaque-session-token",
+          exam_date: "2099-12-24",
+          time: "04:00",
+          available_seats: 4,
+          test_center: { id: 99, name: "Test Centre", city: "Dhaka" },
+        },
+      } });
+    }
+    if (url.pathname.endsWith("/exam_sessions/12345")) {
+      return Response.json({}, { status: 404 });
+    }
+    return Response.json({ error: `Unexpected ${url.pathname}` }, { status: 404 });
+  }) as typeof fetch;
+  const loadedRef = issueSelectionRef({
+    kind: "live", userId: 1, credentialId: 1, occupationId: "2351",
+    categoryId: 234, city: "Dhaka", date: "2099-12-24", languageCode: "LOABB",
+    sessionId: "opaque-session-token", countryId: 78, loadBalancer: true,
+  });
+  try {
+    const result = await Actions.paccoBookingResolveSessions.handler(ctx, {
+      token: "test-user-session",
+      credentialId: 1,
+      categoryId: 234,
+      occupationId: "2351",
+      city: "Dhaka",
+      date: "2099-12-24",
+      languageCode: "LOABB",
+      countryId: 78,
+      loadedRef,
+    });
+    expect(result).toMatchObject({
+      resolvedCount: 1,
+      unresolvedCount: 0,
+      temporaryHoldCreated: true,
+      sessions: [{ resolved: true, time: "04:00 AM", testCenterName: "Test Centre" }],
+    });
+    expect(requests.some((request) => request.includes("/temporary_seats"))).toBe(true);
+    expect(db.select().from(schema.examSessions).get()).toMatchObject({
+      session: "12345",
+      testCenterName: "Test Centre",
+      availableSeats: 4,
+      source: "admin_centre_store",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
     sqlite.close();
   }
 });

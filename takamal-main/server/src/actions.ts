@@ -20919,7 +20919,7 @@ export const Actions = {
   }),
 
   paccoBookingResolveSessions: defineAction({
-    description: "Revalidate one selected admin-loaded slot on the booking credential. If Qiwa returns a load-balancer placeholder, one temporary seat hold may be created to resolve it; no booking or payment is submitted.",
+    description: "Revalidate one selected admin-loaded slot or resolve a live Qiwa load-balancer placeholder on the selected candidate. A temporary seat hold may be created; no booking or payment is submitted.",
     request: z.object({
       token: tokenArg,
       credentialId: z.coerce.number().int().positive(),
@@ -20947,11 +20947,76 @@ export const Actions = {
     }),
     async handler(ctx, args) {
       const user = await requireUser(ctx, args.token);
-      const selected = resolveSelectionRef(args.loadedRef, { userId: user.id, kinds: ["loaded"] });
+      const selected = resolveSelectionRef(args.loadedRef, { userId: user.id, kinds: ["loaded", "live"] });
       if (!selected.loadedRowId || selected.credentialId !== args.credentialId ||
           selected.occupationId !== args.occupationId || selected.categoryId !== args.categoryId ||
           selected.city !== args.city || selected.date !== args.date ||
           !args.languageCode || selected.languageCode !== args.languageCode) {
+        if (
+          selected.kind === "live" && selected.loadBalancer &&
+          selected.credentialId === args.credentialId &&
+          selected.occupationId === args.occupationId &&
+          selected.categoryId === args.categoryId &&
+          selected.city === args.city && selected.date === args.date &&
+          selected.languageCode === args.languageCode &&
+          selected.sessionId && !selected.testCenterName && !selected.time
+        ) {
+          const cred = await paccoBookingCredential(ctx, user.id, args.credentialId);
+          if (!cred.token || cred.provider !== "qiwa") {
+            throw new Error("Select an active Qiwa candidate to resolve this live session.");
+          }
+          const evidence = await adminLiveSessionEvidence(cred.token, {
+            sessionId: selected.sessionId,
+            categoryId: args.categoryId,
+            city: args.city,
+            date: args.date,
+            countryId: args.countryId ?? selected.countryId ?? 78,
+            forceTemporaryHold: true,
+          });
+          if (!evidence.evidence) {
+            return {
+              sessions: [], resolvedCount: 0, unresolvedCount: 1,
+              note: evidence.note, temporaryHoldCreated: evidence.temporaryHoldCreated,
+              probeBlocked: false, probeUnknown: false, source: "qiwa" as const,
+            };
+          }
+          const live = evidence.evidence;
+          const centre: PaccoCentreInfo = live.centre ?? {
+            id: live.centreId,
+            name: live.centreName,
+            address: null,
+            city: args.city,
+            latitude: null,
+            longitude: null,
+          };
+          await paccoLearnCentreSession(ctx.db<typeof schema>(), {
+            numericSessionId: /^\d{1,20}$/.test(live.session) ? live.session : null,
+            placeholderToken: /^\d{1,20}$/.test(live.session) ? null : live.session,
+            centre,
+            categoryId: args.categoryId,
+            occupationId: args.occupationId,
+            city: args.city,
+            date: args.date,
+            time: live.time,
+            seats: live.seats,
+            seatsLive: true,
+            centreLive: true,
+            languageCode: args.languageCode,
+          });
+          const session = browserLiveSession(user.id, args, {
+            id: live.session, date: args.date, time: live.time, startAt: null,
+            availableSeats: live.seats, testCenterName: live.centreName,
+            testCenterAddress: live.centre?.address ?? null,
+            testCenterCity: live.centre?.city ?? args.city,
+            resolved: true,
+          }, "targeted", null, live.loadBalancer);
+          return {
+            sessions: [session], resolvedCount: 1, unresolvedCount: 0,
+            note: evidence.note,
+            temporaryHoldCreated: live.temporaryHoldCreated,
+            probeBlocked: false, probeUnknown: false, source: "qiwa" as const,
+          };
+        }
         throw new Error("Select a saved session for the current booking search.");
       }
       const db = ctx.db<typeof schema>();
